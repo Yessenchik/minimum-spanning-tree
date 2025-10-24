@@ -1,0 +1,900 @@
+# JavaFX MST Visualizer (Prim & Kruskal)
+
+Below is a complete, single‑module Maven project that:
+- Loads weighted, undirected graphs from JSON
+- Computes MST with **Prim** and **Kruskal** (counts ops and time)
+- Visualizes the graph and highlights the MST in **2D** (JavaFX)
+- Exports results (JSON & CSV)
+- Includes **JUnit 5** tests
+- Optional **GitHub Actions** CI
+
+> Package base: `com.ilyas.mstapp`
+
+---
+
+## Project Tree
+```
+javafx-mst-visualizer/
+├── pom.xml
+├── README.md
+├── .github/
+│   └── workflows/
+│       └── maven.yml
+├── src/
+│   ├── main/
+│   │   ├── java/
+│   │   │   └── com/ilyas/mstapp/
+│   │   │       ├── Main.java
+│   │   │       ├── model/
+│   │   │       │   ├── Vertex.java
+│   │   │       │   ├── Edge.java
+│   │   │       │   └── Graph.java
+│   │   │       ├── alg/
+│   │   │       │   ├── UnionFind.java
+│   │   │       │   ├── PrimMST.java
+│   │   │       │   └── KruskalMST.java
+│   │   │       ├── dto/
+│   │   │       │   ├── MSTResult.java
+│   │   │       │   └── RunSummary.java
+│   │   │       ├── io/
+│   │   │       │   ├── DatasetLoader.java
+│   │   │       │   └── ResultsWriter.java
+│   │   │       └── ui/
+│   │   │           ├── MainApp.java
+│   │   │           └── GraphPane.java
+│   │   └── resources/
+│   │       └── sample_input.json
+│   └── test/
+│       └── java/
+│           └── com/ilyas/mstapp/
+│               ├── GraphTests.java
+│               └── AlgorithmsTests.java
+```
+
+---
+
+## pom.xml
+```xml
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.ilyas</groupId>
+  <artifactId>javafx-mst-visualizer</artifactId>
+  <version>1.0.0</version>
+
+  <properties>
+    <maven.compiler.source>17</maven.compiler.source>
+    <maven.compiler.target>17</maven.compiler.target>
+    <javafx.version>21.0.3</javafx.version>
+    <junit.version>5.10.2</junit.version>
+  </properties>
+
+  <dependencies>
+    <!-- JavaFX -->
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-controls</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-graphics</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+
+    <!-- JSON -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.17.1</version>
+    </dependency>
+
+    <!-- Tests -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.11.0</version>
+        <configuration>
+          <release>17</release>
+        </configuration>
+      </plugin>
+
+      <!-- Run JavaFX app with: mvn javafx:run -->
+      <plugin>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-maven-plugin</artifactId>
+        <version>0.0.8</version>
+        <configuration>
+          <mainClass>com.ilyas.mstapp.Main</mainClass>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+        <configuration>
+          <useModulePath>false</useModulePath>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+```
+
+---
+
+## README.md
+```md
+# JavaFX MST Visualizer
+
+A graphical app that loads graphs from JSON, runs Prim & Kruskal, compares cost/time/ops, and highlights the MST.
+
+## Run Locally
+```bash
+# 1) Clone
+git clone https://github.com/<your-username>/javafx-mst-visualizer.git
+cd javafx-mst-visualizer
+
+# 2) Run unit tests
+mvn -q -e -Dtest='*' test
+
+# 3) Launch GUI
+mvn -q javafx:run
+```
+
+## JSON Input Format
+```json
+{
+  "graphs": [
+    {
+      "name": "Small-1",
+      "vertices": [
+        {"id": 0, "x": 100, "y": 120},
+        {"id": 1, "x": 280, "y": 80},
+        {"id": 2, "x": 200, "y": 220},
+        {"id": 3, "x": 60,  "y": 240}
+      ],
+      "edges": [
+        {"u":0, "v":1, "w":4.5},
+        {"u":0, "v":2, "w":2.0},
+        {"u":1, "v":2, "w":1.2},
+        {"u":1, "v":3, "w":3.0},
+        {"u":2, "v":3, "w":2.4}
+      ]
+    }
+  ]
+}
+```
+> `x,y` are optional; if omitted the app will auto‑layout nodes on a circle.
+
+## Exports
+- JSON summary to `target/output.json`
+- CSV summary to `target/output.csv`
+
+## Shortcuts
+- **L** – Load JSON file
+- **P** – Run Prim
+- **K** – Run Kruskal
+- **C** – Compare both & export
+- **R** – Randomize layout
+- Drag nodes with mouse
+
+## CI
+A minimal GitHub Actions workflow builds & runs tests on push.
+```
+
+---
+
+## .github/workflows/maven.yml
+```yaml
+name: Maven CI
+on:
+  push:
+    branches: [ main, feat/prim, feat/kruskal ]
+  pull_request:
+    branches: [ main, feat/prim, feat/kruskal ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Build & Test
+        run: mvn -B -Dtest='*' test
+```
+
+---
+
+## src/main/resources/sample_input.json
+```json
+{
+  "graphs": [
+    {
+      "name": "Small-1",
+      "vertices": [
+        {"id": 0}, {"id": 1}, {"id": 2}, {"id": 3}
+      ],
+      "edges": [
+        {"u":0, "v":1, "w":4.5},
+        {"u":0, "v":2, "w":2.0},
+        {"u":1, "v":2, "w":1.2},
+        {"u":1, "v":3, "w":3.0},
+        {"u":2, "v":3, "w":2.4}
+      ]
+    },
+    {
+      "name": "Medium-1",
+      "vertices": [ {"id":0},{"id":1},{"id":2},{"id":3},{"id":4},{"id":5},{"id":6},{"id":7},{"id":8},{"id":9},{"id":10},{"id":11} ],
+      "edges": [
+        {"u":0, "v":1, "w":1.1}, {"u":0, "v":2, "w":2.3}, {"u":1, "v":3, "w":1.8},
+        {"u":2, "v":3, "w":0.9}, {"u":2, "v":4, "w":2.4}, {"u":3, "v":5, "w":1.7},
+        {"u":4, "v":6, "w":3.1}, {"u":5, "v":7, "w":2.2}, {"u":6, "v":8, "w":0.7},
+        {"u":7, "v":9, "w":1.4}, {"u":8, "v":10, "w":2.9}, {"u":9, "v":11, "w":2.0},
+        {"u":10, "v":11, "w":1.3}, {"u":1, "v":4, "w":2.2}, {"u":3, "v":6, "w":2.6}
+      ]
+    }
+  ]
+}
+```
+
+---
+
+## src/main/java/com/ilyas/mstapp/Main.java
+```java
+package com.ilyas.mstapp;
+
+import com.ilyas.mstapp.ui.MainApp;
+import javafx.application.Application;
+
+public class Main {
+    public static void main(String[] args) {
+        Application.launch(MainApp.class, args);
+    }
+}
+```
+
+---
+
+## model/Vertex.java
+```java
+package com.ilyas.mstapp.model;
+
+public class Vertex {
+    public final int id;
+    public double x, y; // optional for layout
+
+    public Vertex(int id) { this(id, Double.NaN, Double.NaN); }
+    public Vertex(int id, double x, double y) {
+        this.id = id; this.x = x; this.y = y;
+    }
+    public boolean hasPos() { return !Double.isNaN(x) && !Double.isNaN(y); }
+}
+```
+
+## model/Edge.java
+```java
+package com.ilyas.mstapp.model;
+
+public class Edge implements Comparable<Edge> {
+    public final int u, v; // vertex ids
+    public final double w;
+
+    public Edge(int u, int v, double w) {
+        if (u == v) throw new IllegalArgumentException("No self-loops");
+        this.u = u; this.v = v; this.w = w;
+    }
+
+    @Override public int compareTo(Edge o) { return Double.compare(this.w, o.w); }
+}
+```
+
+## model/Graph.java
+```java
+package com.ilyas.mstapp.model;
+
+import java.util.*;
+
+public class Graph {
+    public final String name;
+    public final List<Vertex> vertices;
+    public final List<Edge> edges;
+
+    public Graph(String name, List<Vertex> vertices, List<Edge> edges) {
+        this.name = name; this.vertices = vertices; this.edges = edges;
+    }
+
+    public int V() { return vertices.size(); }
+    public int E() { return edges.size(); }
+
+    public List<Edge> adj(int id) {
+        List<Edge> out = new ArrayList<>();
+        for (Edge e: edges) if (e.u == id || e.v == id) out.add(e);
+        return out;
+    }
+}
+```
+
+---
+
+## alg/UnionFind.java
+```java
+package com.ilyas.mstapp.alg;
+
+public class UnionFind {
+    private final int[] p, r;
+    private int ops = 0;
+    public UnionFind(int n) { p = new int[n]; r = new int[n]; for (int i=0;i<n;i++) p[i]=i; }
+    public int find(int x){ ops++; return p[x]==x?x:(p[x]=find(p[x])); }
+    public boolean union(int a,int b){
+        a=find(a); b=find(b); if(a==b) return false; ops++;
+        if(r[a]<r[b]) p[a]=b; else if(r[a]>r[b]) p[b]=a; else {p[b]=a; r[a]++;}
+        return true;
+    }
+    public int ops(){ return ops; }
+}
+```
+
+## alg/PrimMST.java
+```java
+package com.ilyas.mstapp.alg;
+
+import com.ilyas.mstapp.dto.MSTResult;
+import com.ilyas.mstapp.model.Edge;
+import com.ilyas.mstapp.model.Graph;
+
+import java.util.*;
+
+public class PrimMST {
+    public static MSTResult run(Graph g){
+        long t0 = System.nanoTime();
+        int n = g.V();
+        boolean[] vis = new boolean[n];
+        List<Edge> mst = new ArrayList<>();
+        double cost = 0.0;
+        int ops = 0;
+
+        PriorityQueue<Edge> pq = new PriorityQueue<>();
+        vis[0] = true;
+        for (Edge e : g.adj(0)) pq.add(e);
+        while(!pq.isEmpty() && mst.size()<n-1){
+            Edge e = pq.poll(); ops++;
+            int a = e.u, b = e.v;
+            int next = vis[a] && !vis[b] ? b : (!vis[a] && vis[b] ? a : -1);
+            if (next == -1) continue;
+            vis[next] = true;
+            mst.add(e);
+            cost += e.w;
+            for (Edge ne : g.adj(next)) pq.add(ne);
+        }
+        long t1 = System.nanoTime();
+        boolean connected = mst.size()==n-1;
+        return new MSTResult("Prim", g.name, mst, cost, n, g.E(), ops, (t1-t0)/1_000_000.0, connected);
+    }
+}
+```
+
+## alg/KruskalMST.java
+```java
+package com.ilyas.mstapp.alg;
+
+import com.ilyas.mstapp.dto.MSTResult;
+import com.ilyas.mstapp.model.Edge;
+import com.ilyas.mstapp.model.Graph;
+
+import java.util.*;
+
+public class KruskalMST {
+    public static MSTResult run(Graph g){
+        long t0 = System.nanoTime();
+        List<Edge> edges = new ArrayList<>(g.edges);
+        edges.sort(Comparator.naturalOrder());
+        UnionFind uf = new UnionFind(g.V());
+        List<Edge> mst = new ArrayList<>();
+        double cost = 0.0;
+
+        for (Edge e : edges){
+            int uRoot = uf.find(e.u);
+            int vRoot = uf.find(e.v);
+            if (uRoot != vRoot){
+                uf.union(uRoot, vRoot);
+                mst.add(e);
+                cost += e.w;
+                if (mst.size() == g.V()-1) break;
+            }
+        }
+        long t1 = System.nanoTime();
+        boolean connected = mst.size()==g.V()-1;
+        return new MSTResult("Kruskal", g.name, mst, cost, g.V(), g.E(), uf.ops(), (t1-t0)/1_000_000.0, connected);
+    }
+}
+```
+
+---
+
+## dto/MSTResult.java
+```java
+package com.ilyas.mstapp.dto;
+
+import com.ilyas.mstapp.model.Edge;
+import java.util.*;
+
+public class MSTResult {
+    public final String algorithm; // Prim or Kruskal
+    public final String graphName;
+    public final List<Edge> edges;
+    public final double totalCost;
+    public final int vertices;
+    public final int edgesCount;
+    public final int operationCount;
+    public final double elapsedMs;
+    public final boolean connected;
+
+    public MSTResult(String algorithm, String graphName, List<Edge> edges, double totalCost,
+                     int vertices, int edgesCount, int operationCount, double elapsedMs, boolean connected) {
+        this.algorithm = algorithm; this.graphName = graphName; this.edges = edges;
+        this.totalCost = totalCost; this.vertices = vertices; this.edgesCount = edgesCount;
+        this.operationCount = operationCount; this.elapsedMs = elapsedMs; this.connected = connected;
+    }
+}
+```
+
+## dto/RunSummary.java
+```java
+package com.ilyas.mstapp.dto;
+
+public class RunSummary {
+    public String graphName;
+    public double primCost, kruskalCost;
+    public double primMs, kruskalMs;
+    public int primOps, kruskalOps;
+
+    public RunSummary() {}
+}
+```
+
+---
+
+## io/DatasetLoader.java
+```java
+package com.ilyas.mstapp.io;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ilyas.mstapp.model.Edge;
+import com.ilyas.mstapp.model.Graph;
+import com.ilyas.mstapp.model.Vertex;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+
+public class DatasetLoader {
+    public static List<Graph> load(File file) throws IOException {
+        ObjectMapper om = new ObjectMapper();
+        JsonNode root = om.readTree(file);
+        List<Graph> graphs = new ArrayList<>();
+        for (JsonNode gnode : root.get("graphs")){
+            String name = gnode.has("name") ? gnode.get("name").asText() : "Graph";
+            Map<Integer, Vertex> vmap = new LinkedHashMap<>();
+            for (JsonNode v : gnode.get("vertices")){
+                int id = v.get("id").asInt();
+                double x = v.has("x") ? v.get("x").asDouble() : Double.NaN;
+                double y = v.has("y") ? v.get("y").asDouble() : Double.NaN;
+                vmap.put(id, new Vertex(id, x, y));
+            }
+            List<Edge> edges = new ArrayList<>();
+            for (JsonNode e : gnode.get("edges")){
+                edges.add(new Edge(e.get("u").asInt(), e.get("v").asInt(), e.get("w").asDouble()));
+            }
+            graphs.add(new Graph(name, new ArrayList<>(vmap.values()), edges));
+        }
+        return graphs;
+    }
+}
+```
+
+## io/ResultsWriter.java
+```java
+package com.ilyas.mstapp.io;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.ilyas.mstapp.dto.MSTResult;
+import com.ilyas.mstapp.dto.RunSummary;
+
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.util.List;
+
+public class ResultsWriter {
+    public static void writeJson(List<MSTResult> results, File out) throws IOException {
+        ObjectMapper om = new ObjectMapper();
+        ArrayNode arr = om.createArrayNode();
+        for (MSTResult r : results){
+            ObjectNode o = om.createObjectNode();
+            o.put("graph", r.graphName);
+            o.put("algorithm", r.algorithm);
+            o.put("totalCost", r.totalCost);
+            o.put("vertices", r.vertices);
+            o.put("edges", r.edgesCount);
+            o.put("operationCount", r.operationCount);
+            o.put("elapsedMs", r.elapsedMs);
+            o.put("connected", r.connected);
+            arr.add(o);
+        }
+        om.writerWithDefaultPrettyPrinter().writeValue(out, arr);
+    }
+
+    public static void writeCsv(List<RunSummary> rows, File out) throws IOException {
+        try (FileWriter fw = new FileWriter(out)){
+            fw.write("graph,primCost,kruskalCost,primMs,kruskalMs,primOps,kruskalOps\n");
+            for (RunSummary r : rows){
+                fw.write(String.format("%s,%.6f,%.6f,%.3f,%.3f,%d,%d\n",
+                        r.graphName, r.primCost, r.kruskalCost, r.primMs, r.kruskalMs, r.primOps, r.kruskalOps));
+            }
+        }
+    }
+}
+```
+
+---
+
+## ui/MainApp.java
+```java
+package com.ilyas.mstapp.ui;
+
+import com.ilyas.mstapp.alg.KruskalMST;
+import com.ilyas.mstapp.alg.PrimMST;
+import com.ilyas.mstapp.dto.MSTResult;
+import com.ilyas.mstapp.dto.RunSummary;
+import com.ilyas.mstapp.io.DatasetLoader;
+import com.ilyas.mstapp.io.ResultsWriter;
+import com.ilyas.mstapp.model.Graph;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+
+import javafx.application.Application;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+
+public class MainApp extends Application {
+    private final GraphPane graphPane = new GraphPane();
+    private List<Graph> graphs = new ArrayList<>();
+    private int idx = 0;
+
+    private Label status = new Label("Load a JSON file (L)");
+
+    @Override
+    public void start(Stage stage){
+        BorderPane root = new BorderPane();
+        root.setPadding(new Insets(8));
+        root.setCenter(graphPane);
+
+        Button btnLoad = new Button("Load (L)");
+        Button btnPrim = new Button("Prim (P)");
+        Button btnKruskal = new Button("Kruskal (K)");
+        Button btnCompare = new Button("Compare+Export (C)");
+        Button btnRandom = new Button("Randomize (R)");
+
+        btnLoad.setOnAction(e->loadJson(stage));
+        btnPrim.setOnAction(e->runPrim());
+        btnKruskal.setOnAction(e->runKruskal());
+        btnCompare.setOnAction(e->compareAndExport());
+        btnRandom.setOnAction(e->graphPane.randomizeLayout());
+
+        HBox top = new HBox(8, btnLoad, btnPrim, btnKruskal, btnCompare, btnRandom, new Separator(), status);
+        top.setPadding(new Insets(6));
+        root.setTop(top);
+
+        Scene scene = new Scene(root, 1000, 700);
+        scene.setOnKeyPressed(ev->{
+            if (ev.getCode()== KeyCode.L) loadJson(stage);
+            if (ev.getCode()== KeyCode.P) runPrim();
+            if (ev.getCode()== KeyCode.K) runKruskal();
+            if (ev.getCode()== KeyCode.C) compareAndExport();
+            if (ev.getCode()== KeyCode.R) graphPane.randomizeLayout();
+            if (ev.getCode()== KeyCode.ESCAPE) Platform.exit();
+        });
+
+        stage.setTitle("MST Visualizer – Prim & Kruskal");
+        stage.setScene(scene);
+        stage.show();
+
+        // Load bundled sample on startup
+        try {
+            File sample = new File(getClass().getResource("/sample_input.json").toURI());
+            graphs = DatasetLoader.load(sample);
+            idx = 0; graphPane.showGraph(graphs.get(idx));
+            status.setText("Loaded sample_input.json ("+graphs.size()+" graphs)");
+        } catch (Exception ignored) { }
+    }
+
+    private void loadJson(Stage stage){
+        FileChooser fc = new FileChooser();
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON files","*.json"));
+        File f = fc.showOpenDialog(stage);
+        if (f==null) return;
+        try {
+            graphs = DatasetLoader.load(f);
+            idx = 0; graphPane.showGraph(graphs.get(idx));
+            status.setText("Loaded "+f.getName()+" ("+graphs.size()+" graphs)");
+        } catch (IOException ex) {
+            showError("Failed to load JSON: "+ex.getMessage());
+        }
+    }
+
+    private void runPrim(){
+        if (graphs.isEmpty()) return;
+        Graph g = graphs.get(idx);
+        MSTResult r = PrimMST.run(g);
+        graphPane.showGraph(g, r);
+        status.setText(String.format("Prim: cost=%.4f, time=%.3fms, ops=%d", r.totalCost, r.elapsedMs, r.operationCount));
+    }
+
+    private void runKruskal(){
+        if (graphs.isEmpty()) return;
+        Graph g = graphs.get(idx);
+        MSTResult r = KruskalMST.run(g);
+        graphPane.showGraph(g, r);
+        status.setText(String.format("Kruskal: cost=%.4f, time=%.3fms, ops=%d", r.totalCost, r.elapsedMs, r.operationCount));
+    }
+
+    private void compareAndExport(){
+        if (graphs.isEmpty()) return;
+        List<MSTResult> all = new ArrayList<>();
+        List<RunSummary> rows = new ArrayList<>();
+        for (Graph g : graphs){
+            MSTResult p = PrimMST.run(g);
+            MSTResult k = KruskalMST.run(g);
+            all.add(p); all.add(k);
+            RunSummary rs = new RunSummary();
+            rs.graphName = g.name; rs.primCost = p.totalCost; rs.kruskalCost = k.totalCost;
+            rs.primMs = p.elapsedMs; rs.kruskalMs = k.elapsedMs; rs.primOps = p.operationCount; rs.kruskalOps = k.operationCount;
+            rows.add(rs);
+        }
+        try {
+            ResultsWriter.writeJson(all, new File("target/output.json"));
+            ResultsWriter.writeCsv(rows, new File("target/output.csv"));
+            status.setText("Exported target/output.json and target/output.csv");
+        } catch (IOException e) {
+            showError("Export failed: "+e.getMessage());
+        }
+    }
+
+    private void showError(String msg){
+        new Alert(Alert.AlertType.ERROR, msg, ButtonType.OK).showAndWait();
+    }
+}
+```
+
+## ui/GraphPane.java
+```java
+package com.ilyas.mstapp.ui;
+
+import com.ilyas.mstapp.dto.MSTResult;
+import com.ilyas.mstapp.model.Edge;
+import com.ilyas.mstapp.model.Graph;
+import com.ilyas.mstapp.model.Vertex;
+import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
+import javafx.scene.Group;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.Pane;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
+import javafx.scene.text.Text;
+
+import java.util.*;
+
+public class GraphPane extends Pane {
+    private Graph graph;
+    private final Group content = new Group();
+    private final Random rnd = new Random(42);
+
+    public GraphPane(){
+        getChildren().add(content);
+        setStyle("-fx-background-color: white;");
+    }
+
+    public void showGraph(Graph g){ showGraph(g, null); }
+
+    public void showGraph(Graph g, MSTResult mst){
+        this.graph = g;
+        content.getChildren().clear();
+        int n = g.V();
+        double w = getWidth()>0?getWidth():1000, h = getHeight()>0?getHeight():650;
+        if (!allHavePos(g)) circleLayout(g, w, h);
+
+        // draw edges first
+        Set<Edge> mstSet = new HashSet<>();
+        if (mst!=null) mstSet.addAll(mst.edges);
+
+        for (Edge e : g.edges){
+            Vertex a = g.vertices.get(e.u);
+            Vertex b = g.vertices.get(e.v);
+            Line line = new Line(a.x, a.y, b.x, b.y);
+            line.setStroke(mstSet.contains(e) ? Color.RED : Color.LIGHTGRAY);
+            line.setStrokeWidth(mstSet.contains(e) ? 3.0 : 1.5);
+            Tooltip.install(line, new Tooltip(String.format("%d–%d (w=%.3f)", e.u, e.v, e.w)));
+            content.getChildren().add(line);
+
+            // weight label
+            Text wt = new Text((a.x+b.x)/2, (a.y+b.y)/2, String.format("%.1f", e.w));
+            wt.setFill(Color.GRAY);
+            content.getChildren().add(wt);
+        }
+
+        // draw vertices on top
+        for (Vertex v : g.vertices){
+            Circle c = new Circle(v.x, v.y, 12, Color.GOLD);
+            c.setStroke(Color.DARKGOLDENROD);
+            Text t = new Text(v.x-4, v.y+4, String.valueOf(v.id));
+            t.setFill(Color.BLACK);
+            enableDrag(c, v, t);
+            content.getChildren().addAll(c, t);
+        }
+    }
+
+    public void randomizeLayout(){
+        if (graph == null) return;
+        double w = getWidth()>0?getWidth():1000, h = getHeight()>0?getHeight():650;
+        for (Vertex v : graph.vertices){
+            v.x = 60 + rnd.nextDouble()*(w-120);
+            v.y = 60 + rnd.nextDouble()*(h-120);
+        }
+        showGraph(graph);
+    }
+
+    private boolean allHavePos(Graph g){
+        for (Vertex v : g.vertices) if (!v.hasPos()) return false; return true;
+    }
+
+    private void circleLayout(Graph g, double w, double h){
+        double cx = w/2, cy = h/2, r = Math.min(w,h)/2 - 80;
+        int n = g.V();
+        for (int i=0;i<n;i++){
+            double ang = 2*Math.PI*i/n;
+            g.vertices.get(i).x = cx + r*Math.cos(ang);
+            g.vertices.get(i).y = cy + r*Math.sin(ang);
+        }
+    }
+
+    private void enableDrag(Circle c, Vertex v, Text label){
+        final Point2D dragDelta[] = new Point2D[1];
+        c.setOnMousePressed(e->{
+            dragDelta[0] = new Point2D(v.x - e.getX(), v.y - e.getY());
+            setCursor(Cursor.CLOSED_HAND);
+        });
+        c.setOnMouseDragged(e->{
+            v.x = e.getX() + dragDelta[0].getX();
+            v.y = e.getY() + dragDelta[0].getY();
+            label.setX(v.x-4); label.setY(v.y+4);
+            showGraph(graph); // simple redraw
+        });
+        c.setOnMouseReleased(e-> setCursor(Cursor.DEFAULT));
+    }
+}
+```
+
+---
+
+## Tests
+
+### src/test/java/com/ilyas/mstapp/GraphTests.java
+```java
+package com.ilyas.mstapp;
+
+import com.ilyas.mstapp.io.DatasetLoader;
+import com.ilyas.mstapp.model.Graph;
+import org.junit.jupiter.api.Test;
+import java.io.File;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+
+public class GraphTests {
+    @Test
+    public void loadSample(){
+        try {
+            File f = new File(getClass().getResource("/sample_input.json").toURI());
+            List<Graph> gs = DatasetLoader.load(f);
+            assertFalse(gs.isEmpty());
+            Graph g = gs.get(0);
+            assertTrue(g.V()>=4);
+            assertTrue(g.E()>=4);
+        } catch (Exception e) {
+            fail(e);
+        }
+    }
+}
+```
+
+### src/test/java/com/ilyas/mstapp/AlgorithmsTests.java
+```java
+package com.ilyas.mstapp;
+
+import com.ilyas.mstapp.alg.KruskalMST;
+import com.ilyas.mstapp.alg.PrimMST;
+import com.ilyas.mstapp.dto.MSTResult;
+import com.ilyas.mstapp.io.DatasetLoader;
+import com.ilyas.mstapp.model.Graph;
+import org.junit.jupiter.api.Test;
+import java.io.File;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+
+public class AlgorithmsTests {
+    @Test
+    public void primEqualsKruskalCost(){
+        try {
+            File f = new File(getClass().getResource("/sample_input.json").toURI());
+            List<Graph> gs = DatasetLoader.load(f);
+            for (Graph g : gs){
+                MSTResult p = PrimMST.run(g);
+                MSTResult k = KruskalMST.run(g);
+                assertEquals(p.totalCost, k.totalCost, 1e-9);
+                assertEquals(g.V()-1, p.edges.size());
+                assertEquals(g.V()-1, k.edges.size());
+                assertTrue(p.connected);
+                assertTrue(k.connected);
+                assertTrue(p.elapsedMs >= 0);
+                assertTrue(k.elapsedMs >= 0);
+                assertTrue(p.operationCount >= 0);
+                assertTrue(k.operationCount >= 0);
+            }
+        } catch (Exception e) {
+            fail(e);
+        }
+    }
+}
+```
+
+---
+
+## Git & GitHub quick commands (copy to terminal)
+```bash
+# initialize and first commit
+git init
+git add .
+git commit -m "feat: JavaFX MST visualizer with Prim & Kruskal + tests"
+
+# create repo at GitHub (UI) then add remote
+git branch -M main
+git remote add origin git@github.com:<your-username>/javafx-mst-visualizer.git
+
+# push
+git push -u origin main
+
+# feature branch example
+git checkout -b feat/auto-layout
+# ... edit code ...
+git add -A && git commit -m "feat: add circle + random layouts"
+git push -u origin feat/auto-layout
+
+# open PR via GitHub UI
